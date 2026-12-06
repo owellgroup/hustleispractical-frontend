@@ -1,0 +1,9 @@
+services:
+  web:
+    build: .
+    ports:
+      - "5500:80"
+    environment:
+      API_UPSTREAM: https://api.hustleispractical.com
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
