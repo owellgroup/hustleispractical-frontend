@@ -1,10 +1,12 @@
-function resolveApiBase() {
-  const configured = (import.meta.env.VITE_API_URL || "").trim().replace(/\/$/, "");
-  if (typeof location !== "undefined" && location.protocol === "https:" && configured.startsWith("http://")) return "";
-  return configured;
+const LIVE_API = (import.meta.env.VITE_API_URL || "https://api.hustleispractical.com").trim().replace(/\/$/, "");
+const SERVER_API = (import.meta.env.VITE_API_FALLBACK_URL || "http://179.67.233.188:8080").trim().replace(/\/$/, "");
+
+function apiBases() {
+  if (typeof location !== "undefined" && (location.hostname === "localhost" || location.hostname === "127.0.0.1")) return [""];
+  return [LIVE_API, SERVER_API].filter((base, index, all) => base && all.indexOf(base) === index);
 }
 
-const API_BASE = resolveApiBase();
+const API_BASE = apiBases()[0] || "";
 
 let pending = 0;
 const busyListeners = new Set();
@@ -48,41 +50,57 @@ export async function api(path, options = {}) {
     headers.set("Content-Type", "application/json");
     body = JSON.stringify(options.body);
   }
-  let response;
   changeBusy(1);
   try {
-    try {
-      response = await fetch(API_BASE + path, { method: options.method || "GET", headers, body });
-    } catch {
-      const error = new Error("The desk API is not running.");
-      error.status = 0;
-      throw error;
+    const bases = apiBases();
+    let lastError = null;
+    for (let index = 0; index < bases.length; index += 1) {
+      const base = bases[index];
+      let response;
+      try {
+        response = await fetch(base + path, { method: options.method || "GET", headers, body });
+      } catch (error) {
+        lastError = error;
+        if (index < bases.length - 1) continue;
+        const failed = new Error("The desk API is not running.");
+        failed.status = 0;
+        throw failed;
+      }
+      const text = await response.text();
+      let data = null;
+      let parsed = !text;
+      if (text) {
+        try {
+          data = JSON.parse(text);
+          parsed = true;
+        } catch {
+          parsed = false;
+        }
+      }
+      if ((!parsed || response.status >= 500) && index < bases.length - 1) continue;
+      if (!parsed) {
+        const error = new Error("The desk API did not answer.");
+        error.status = response.status;
+        throw error;
+      }
+      if (response.status === 401 && options.auth !== false && !location.pathname.startsWith("/login")) {
+        clearSession();
+        location.href = "/login?next=" + encodeURIComponent(location.pathname + location.search);
+        const error = new Error("Sign in required");
+        error.status = 401;
+        throw error;
+      }
+      if (!response.ok) {
+        const error = new Error((data && data.message) || "Request failed");
+        error.status = response.status;
+        error.fields = (data && data.fields) || {};
+        throw error;
+      }
+      return data;
     }
-  const text = await response.text();
-  let data = null;
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      const error = new Error("The desk API did not answer.");
-      error.status = response.status;
-      throw error;
-    }
-  }
-  if (response.status === 401 && options.auth !== false && !location.pathname.startsWith("/login")) {
-    clearSession();
-    location.href = "/login?next=" + encodeURIComponent(location.pathname + location.search);
-    const error = new Error("Sign in required");
-    error.status = 401;
-    throw error;
-  }
-  if (!response.ok) {
-    const error = new Error((data && data.message) || "Request failed");
-    error.status = response.status;
-    error.fields = (data && data.fields) || {};
-    throw error;
-  }
-  return data;
+    const failed = new Error("The desk API is not running.");
+    failed.status = 0;
+    throw lastError || failed;
   } finally {
     changeBusy(-1);
   }
@@ -94,9 +112,20 @@ export async function apiBlob(path) {
   if (token) headers.set("Authorization", "Bearer " + token);
   changeBusy(1);
   try {
-    const response = await fetch(API_BASE + path, { headers });
-    if (!response.ok) throw new Error("Could not open that file");
-    return response.blob();
+    const bases = apiBases();
+    let lastError = null;
+    for (let index = 0; index < bases.length; index += 1) {
+      try {
+        const response = await fetch(bases[index] + path, { headers });
+        if (response.ok) return response.blob();
+        lastError = new Error("Could not open that file");
+        if (response.status < 500 || index === bases.length - 1) throw lastError;
+      } catch (error) {
+        lastError = error;
+        if (index === bases.length - 1) throw error;
+      }
+    }
+    throw lastError || new Error("Could not open that file");
   } finally {
     changeBusy(-1);
   }
