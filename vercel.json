@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/api/:path*", "destination": "http://179.67.233.188/api/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

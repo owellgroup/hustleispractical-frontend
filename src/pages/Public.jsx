@@ -7,7 +7,7 @@ export function CoursesPage() {
   const [courses, setCourses] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    api("/api/public/courses", { auth: false }).then(setCourses).catch((err) => setError(err.message));
+    api("/api/public/courses", { auth: false }).then((rows) => setCourses(Array.isArray(rows) ? rows : [])).catch((err) => setError(err.message));
   }, []);
   return (
     <main>
@@ -21,8 +21,8 @@ export function CoursesPage() {
       <section className="section" style={{ paddingTop: 18 }}>
         <div className="wrap school-grid">
           {error && <p className="error">{error}</p>}
-          {courses && courses.length === 0 && <p className="fine">Nothing posted yet.</p>}
-          {courses?.map((course, index) => (
+          {Array.isArray(courses) && courses.length === 0 && <p className="fine">Nothing posted yet.</p>}
+          {(Array.isArray(courses) ? courses : []).map((course, index) => (
             <Link className="school-card" key={course.id} to={"/courses/" + course.id} style={{ animationDelay: (index * 70) + "ms" }}>
               <img src={course.hasCover ? coverUrl(course.id) : "/slider.jpg"} alt="" />
               <div>
@@ -223,9 +223,9 @@ export function CalendarPage() {
   const [impact, setImpact] = useState("High");
   const [error, setError] = useState("");
   useEffect(() => {
-    api("/api/public/calendar", { auth: false }).then(setRows).catch((err) => setError(err.message));
+    api("/api/public/calendar", { auth: false }).then((list) => setRows(Array.isArray(list) ? list : [])).catch((err) => setError(err.message));
   }, []);
-  const shown = (rows || []).filter((row) => impact === "All" || row.impact === impact);
+  const shown = (Array.isArray(rows) ? rows : []).filter((row) => impact === "All" || row.impact === impact);
   const groups = [];
   shown.forEach((row) => {
     const when = new Date(row.date);
@@ -255,7 +255,7 @@ export function CalendarPage() {
           {error && (
             <div className="note">
               <p>{error}</p>
-              <button className="btn" type="button" onClick={() => { setError(""); setRows(null); api("/api/public/calendar", { auth: false }).then(setRows).catch((err) => setError(err.message)); }}>Try again</button>
+              <button className="btn" type="button" onClick={() => { setError(""); setRows(null); api("/api/public/calendar", { auth: false }).then((list) => setRows(Array.isArray(list) ? list : [])).catch((err) => setError(err.message)); }}>Try again</button>
             </div>
           )}
           {!rows && !error && <div className="page-loader"><span className="loader" /><p>Loading this week.</p></div>}

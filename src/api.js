@@ -1,4 +1,10 @@
-const API_BASE = import.meta.env.VITE_API_URL || "";
+function resolveApiBase() {
+  const configured = (import.meta.env.VITE_API_URL || "").trim().replace(/\/$/, "");
+  if (typeof location !== "undefined" && location.protocol === "https:" && configured.startsWith("http://")) return "";
+  return configured;
+}
+
+const API_BASE = resolveApiBase();
 
 let pending = 0;
 const busyListeners = new Set();
@@ -55,7 +61,13 @@ export async function api(path, options = {}) {
   const text = await response.text();
   let data = null;
   if (text) {
-    try { data = JSON.parse(text); } catch { data = { message: text.slice(0, 180) }; }
+    try {
+      data = JSON.parse(text);
+    } catch {
+      const error = new Error("The desk API did not answer.");
+      error.status = response.status;
+      throw error;
+    }
   }
   if (response.status === 401 && options.auth !== false && !location.pathname.startsWith("/login")) {
     clearSession();

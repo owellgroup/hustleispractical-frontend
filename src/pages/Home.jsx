@@ -56,7 +56,7 @@ export default function Home() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api("/api/public/courses", { auth: false }).then(setCourses).catch(() => setCourses([]));
+    api("/api/public/courses", { auth: false }).then((rows) => setCourses(Array.isArray(rows) ? rows : [])).catch(() => setCourses([]));
     fetch("https://open.er-api.com/v6/latest/USD")
       .then((response) => response.json())
       .then((payload) => setRates(payload.rates || {}))
@@ -175,8 +175,8 @@ export default function Home() {
             <p><Link to="/courses">All courses</Link></p>
           </div>
           <div className="course-list">
-            {courses.length === 0 && <p className="fine">No courses posted yet.</p>}
-            {courses.slice(0, 4).map((course) => (
+            {(!Array.isArray(courses) || courses.length === 0) && <p className="fine">No courses posted yet.</p>}
+            {(Array.isArray(courses) ? courses : []).slice(0, 4).map((course) => (
               <Link className="course-row" key={course.id} to={"/courses/" + course.id}>
                 <img src={course.hasCover ? coverUrl(course.id) : "/slider.jpg"} alt="" />
                 <div>
